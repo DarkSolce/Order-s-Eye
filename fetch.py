@@ -10,13 +10,21 @@ def find(o):
             r = find(v)
             if r: return r
 
+# One key per group (a LAT_API_KEY_n secret overrides it)
+DEFAULTS = {1: KEY,
+    2: "lap_ml3ALyuDFWjhumZ9jZquwLD5wKs5wnn4uE71dVFL6q0",
+    3: "lap_LE4xFbdR8entRrcemlQ95FRrBAq7IwvCKsgI-ghBWKU",
+    4: "lap_igX5mCXpuCIvE4v15J_jm-n-FDz4UzODG8Jceb8yWeo",
+    5: "lap_e2hB8M31ArQAG9Xf-iFj9P5rlv2Vt5dOQHf32HH8zME"}
+KEYS = {g: os.environ.get(f"LAT_API_KEY_{g}") or k for g, k in DEFAULTS.items()}
+
 out, ok = [], 0
 for a in json.load(open("config.json"))["alliances"]:
     s, t = a["server"], a["tag"]
     row = {"server": s, "tag": t, "rank": a["rank"], "group": a["group"], "members": []}
     try:
         url = f"https://api.lastasylumtracker.com/v1/alliances/{s}/{urllib.parse.quote(t, safe='')}"
-        req = urllib.request.Request(url, headers={"X-API-Key": KEY, "User-Agent": "fcw-scout/1.0"})
+        req = urllib.request.Request(url, headers={"X-API-Key": KEYS[a["group"]], "User-Agent": "fcw-scout/1.0"})
         al = find(json.load(urllib.request.urlopen(req, timeout=60)))
         row["name"] = al.get("name", t)
         for m in al["members"]:
@@ -32,9 +40,8 @@ for a in json.load(open("config.json"))["alliances"]:
 
 if not ok: sys.exit("No alliance could be fetched: check config.json and the key")
 os.makedirs("_site", exist_ok=True)
-# Squads: 1 request per player, so fill them in gradually
-FOCUS = [1, 2]        # set to your group (1-5) to load it first
-PER_RUN = 1000
+# Squads: 1 request per player, filled in gradually
+PER_GROUP = 230  # squads per group and per run
 os.makedirs("cache", exist_ok=True); os.makedirs("_site/squads", exist_ok=True)
 try: C = json.load(open("cache/squads.json"))
 except (OSError, ValueError): C = {}
@@ -46,19 +53,21 @@ def squads_of(o):
             r = squads_of(v)
             if r is not None: return r
 
-todo = sorted(((a["group"] not in FOCUS, C.get(str(m["uid"]), {}).get("t", 0), -(m["power"] or 0), str(m["uid"]))
-               for a in out for m in a["members"] if m.get("uid")))
-for *_, uid in todo[:PER_RUN]:
-    try:
-        req = urllib.request.Request(f"https://api.lastasylumtracker.com/v1/players/{uid}/squads",
-                                     headers={"X-API-Key": KEY, "User-Agent": "fcw-scout/1.0"})
-        found = squads_of(json.load(urllib.request.urlopen(req, timeout=60)))
-        C[uid] = {"t": int(time.time()), "s": found or []}
-    except Exception as e:
-        print("squads", uid, e)
-        if getattr(e, "code", 0) == 429: break
-        C[uid] = {"t": int(time.time()), "s": C.get(uid, {}).get("s", [])}
-    time.sleep(1)
+for g in range(1, 6):
+    # never loaded first (strongest first), then the oldest
+    todo = sorted((C.get(str(m["uid"]), {}).get("t", 0), -(m["power"] or 0), str(m["uid"]))
+                  for a in out if a["group"] == g for m in a["members"] if m.get("uid"))
+    for *_, uid in todo[:PER_GROUP]:
+        try:
+            req = urllib.request.Request(f"https://api.lastasylumtracker.com/v1/players/{uid}/squads",
+                                         headers={"X-API-Key": KEYS[g], "User-Agent": "fcw-scout/1.0"})
+            found = squads_of(json.load(urllib.request.urlopen(req, timeout=60)))
+            C[uid] = {"t": int(time.time()), "s": found or []}
+        except Exception as e:
+            print("group", g, "squads", uid, e)
+            if getattr(e, "code", 0) in (401, 429): break
+            C[uid] = {"t": int(time.time()), "s": C.get(uid, {}).get("s", [])}
+        time.sleep(1)
 json.dump(C, open("cache/squads.json", "w"))
 for i, a in enumerate(out):
     json.dump({str(m["uid"]): C[str(m["uid"])] for m in a["members"] if str(m.get("uid")) in C},
