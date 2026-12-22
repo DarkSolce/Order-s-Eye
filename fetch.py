@@ -33,8 +33,8 @@ for a in json.load(open("config.json"))["alliances"]:
 if not ok: sys.exit("No alliance could be fetched: check config.json and the key")
 os.makedirs("_site", exist_ok=True)
 # Squads: 1 request per player, so fill them in gradually
-FOCUS = 0        # set to your group (1-5) to load it first
-PER_RUN = 180
+FOCUS = [1, 2]        # set to your group (1-5) to load it first
+PER_RUN = 1000
 os.makedirs("cache", exist_ok=True); os.makedirs("_site/squads", exist_ok=True)
 try: C = json.load(open("cache/squads.json"))
 except (OSError, ValueError): C = {}
@@ -46,7 +46,7 @@ def squads_of(o):
             r = squads_of(v)
             if r is not None: return r
 
-todo = sorted(((a["group"] != FOCUS, C.get(str(m["uid"]), {}).get("t", 0), -(m["power"] or 0), str(m["uid"]))
+todo = sorted(((a["group"] not in FOCUS, C.get(str(m["uid"]), {}).get("t", 0), -(m["power"] or 0), str(m["uid"]))
                for a in out for m in a["members"] if m.get("uid")))
 for *_, uid in todo[:PER_RUN]:
     try:
