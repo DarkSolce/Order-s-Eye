@@ -1,0 +1,26 @@
+name: Update and deploy
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+  schedule: [{cron: "17 */6 * * *"}]
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: pages}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: {name: github-pages}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: {path: cache, key: "squads-${{ github.run_id }}", restore-keys: squads-}
+      - run: python3 fetch.py
+        env:
+          LAT_API_KEY: "${{ secrets.LAT_API_KEY }}"
+          LAT_API_KEY_1: "${{ secrets.LAT_API_KEY_1 }}"
+          LAT_API_KEY_2: "${{ secrets.LAT_API_KEY_2 }}"
+          LAT_API_KEY_3: "${{ secrets.LAT_API_KEY_3 }}"
+          LAT_API_KEY_4: "${{ secrets.LAT_API_KEY_4 }}"
+          LAT_API_KEY_5: "${{ secrets.LAT_API_KEY_5 }}"
+      - run: cp -r index.html logo.png heroes _site/
+      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/deploy-pages@v4
