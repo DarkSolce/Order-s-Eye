@@ -1,0 +1,18 @@
+name: Update and deploy
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+  schedule: [{cron: "17 */2 * * *"}]
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: pages}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: {name: github-pages}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 fetch.py
+        env: {LAT_API_KEY: "${{ secrets.LAT_API_KEY }}"}
+      - run: cp index.html logo.png _site/
+      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/deploy-pages@v4
